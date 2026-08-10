@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Órbita — Motor Preditivo de Ciclo</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#150f1c">
+<meta name="background-color" content="#0d0912">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Órbita">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Previsão de ciclo menstrual com média móvel, desvio padrão e ponderação por biomarcadores.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,450;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-0:#0d0912;
+    --bg-1:#150f1c;
+    --glass:rgba(247,240,247,0.055);
+    --glass-border:rgba(247,240,247,0.10);
+    --ink:#f3ece9;
+    --ink-dim:#b3a4b3;
+    --ink-faint:#7c6d7c;
+    --rose:#ff7a95;
+    --rose-dim:#ff7a9530;
+    --teal:#5fd8c4;
+    --teal-dim:#5fd8c430;
+    --amber:#ffbd6b;
+    --amber-dim:#ffbd6b30;
+    --violet:#b09bff;
+    --violet-dim:#b09bff30;
+    --danger:#ff8f7a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(ellipse 900px 600px at 15% -10%, #2a1830 0%, transparent 60%),
+      radial-gradient(ellipse 800px 700px at 100% 10%, #1a2530 0%, transparent 55%),
+      linear-gradient(180deg,var(--bg-0),var(--bg-1) 40%, var(--bg-0));
+    color:var(--ink);
+    font-family:'Manrope',sans-serif;
+    min-height:100vh;
+    padding:calc(28px + env(safe-area-inset-top)) 18px calc(80px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:1080px;margin:0 auto;}
+  .top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px;}
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand .mark{width:30px;height:30px;border-radius:50%;background:conic-gradient(from 200deg, var(--rose), var(--violet), var(--teal), var(--amber), var(--rose));filter:saturate(1.1);}
+  .brand h1{font-family:'Fraunces',serif;font-weight:600;font-size:20px;letter-spacing:0.01em;margin:0;}
+  .brand .sub{font-size:12px;color:var(--ink-faint);margin-top:2px;}
+  .exportbtn{background:var(--glass);border:1px solid var(--glass-border);color:var(--ink-dim);padding:9px 16px;border-radius:100px;font-size:13px;cursor:pointer;font-family:'Manrope';transition:all .2s;}
+  .exportbtn:hover{color:var(--ink);border-color:rgba(247,240,247,0.25);}
+
+  .hero{
+    position:relative;
+    display:grid;
+    grid-template-columns:280px 1fr;
+    gap:32px;
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    border-radius:28px;
+    padding:34px;
+    backdrop-filter:blur(20px);
+    margin-bottom:22px;
+    overflow:hidden;
+  }
+  @media(max-width:760px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center;}}
+
+  .orb-holder{display:flex;align-items:center;justify-content:center;}
+  .orb-svg{width:230px;height:230px;filter:drop-shadow(0 0 40px var(--phase-glow, #ff7a9540));}
+  @keyframes breathe{0%,100%{transform:scale(1);}50%{transform:scale(1.035);}}
+  .orb-core{animation:breathe 6s ease-in-out infinite;transform-origin:center;}
+  @media (prefers-reduced-motion: reduce){.orb-core{animation:none;}}
+
+  .hero-info{display:flex;flex-direction:column;justify-content:center;gap:14px;}
+  .phase-eyebrow{font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:var(--phase-color,var(--rose));font-weight:600;}
+  .phase-title{font-family:'Fraunces',serif;font-size:34px;font-weight:600;margin:0;line-height:1.1;}
+  .phase-day{color:var(--ink-dim);font-size:14px;}
+  .predict-row{display:flex;gap:28px;margin-top:8px;flex-wrap:wrap;}
+  .predict-item .label{font-size:11px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:4px;}
+  .predict-item .val{font-family:'JetBrains Mono',monospace;font-size:19px;color:var(--ink);}
+  .predict-item .val small{color:var(--ink-dim);font-size:12px;font-family:'Manrope';}
+  .confidence-pill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;padding:4px 10px;border-radius:100px;background:var(--glass);border:1px solid var(--glass-border);width:fit-content;color:var(--ink-dim);}
+  .dot{width:6px;height:6px;border-radius:50%;}
+
+  .grid2{display:grid;grid-template-columns:1.15fr 0.85fr;gap:20px;}
+  @media(max-width:880px){.grid2{grid-template-columns:1fr;}}
+
+  .card{background:var(--glass);border:1px solid var(--glass-border);border-radius:22px;padding:24px;backdrop-filter:blur(16px);margin-bottom:20px;}
+  .card h2{font-family:'Fraunces',serif;font-weight:600;font-size:17px;margin:0 0 4px;}
+  .card .desc{font-size:12.5px;color:var(--ink-faint);margin-bottom:16px;line-height:1.5;}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}
+  .stat-box{background:rgba(0,0,0,0.18);border:1px solid var(--glass-border);border-radius:14px;padding:14px;}
+  .stat-box .k{font-size:10.5px;text-transform:uppercase;letter-spacing:0.08em;color:var(--ink-faint);margin-bottom:6px;}
+  .stat-box .v{font-family:'JetBrains Mono',monospace;font-size:19px;}
+  .stat-box .v .u{font-size:12px;color:var(--ink-dim);font-family:'Manrope';}
+  .formula{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink-faint);margin-top:10px;line-height:1.6;}
+
+  form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px;}
+  form .full{grid-column:1/-1;}
+  label{font-size:11.5px;color:var(--ink-dim);display:block;margin-bottom:5px;}
+  input[type=date],input[type=number]{
+    width:100%;background:rgba(0,0,0,0.25);border:1px solid var(--glass-border);
+    color:var(--ink);padding:9px 11px;border-radius:10px;font-family:'Manrope';font-size:13.5px;
+  }
+  input:focus{outline:none;border-color:var(--rose);}
+  .biomarker-toggle{display:flex;gap:8px;margin-top:2px;}
+  .chip{flex:1;text-align:center;padding:8px;border-radius:10px;border:1px solid var(--glass-border);background:rgba(0,0,0,0.2);font-size:12px;color:var(--ink-dim);cursor:pointer;transition:all .15s;}
+  .chip.active{border-color:var(--teal);color:var(--teal);background:var(--teal-dim);}
+  .addbtn{grid-column:1/-1;margin-top:4px;background:linear-gradient(135deg,var(--rose),var(--violet));border:none;color:#180b18;font-weight:700;padding:11px;border-radius:12px;cursor:pointer;font-size:13.5px;font-family:'Manrope';}
+  .addbtn:hover{filter:brightness(1.08);}
+
+  .history{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow-y:auto;padding-right:4px;}
+  .hrow{display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,0.16);border:1px solid var(--glass-border);border-radius:12px;padding:10px 13px;font-size:13px;}
+  .hrow.outlier{border-color:var(--amber-dim);}
+  .hrow .dleft{display:flex;flex-direction:column;gap:2px;}
+  .hrow .dleft .dt{font-family:'JetBrains Mono',monospace;}
+  .hrow .dleft .tag{font-size:10.5px;color:var(--ink-faint);}
+  .hrow .dright{display:flex;align-items:center;gap:10px;}
+  .len-badge{font-family:'JetBrains Mono',monospace;font-size:12.5px;padding:3px 9px;border-radius:100px;background:rgba(0,0,0,0.25);}
+  .outlier-flag{font-size:10.5px;color:var(--amber);background:var(--amber-dim);padding:2px 8px;border-radius:100px;}
+  .delbtn{background:none;border:none;color:var(--ink-faint);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px;}
+  .delbtn:hover{color:var(--danger);}
+  .empty{color:var(--ink-faint);font-size:13px;padding:14px 4px;text-align:center;}
+
+  .roadmap{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
+  .rm-item{background:rgba(0,0,0,0.14);border:1px dashed var(--glass-border);border-radius:12px;padding:12px 13px;}
+  .rm-item .t{font-size:12.5px;font-weight:600;color:var(--ink-dim);margin-bottom:3px;}
+  .rm-item .d{font-size:11px;color:var(--ink-faint);line-height:1.45;}
+
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-thumb{background:var(--glass-border);border-radius:10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand">
+      <div class="mark"></div>
+      <div>
+        <h1>Órbita-Bendita❤️</h1>
+        <div class="sub">Motor preditivo de ciclo · estatístico + biomarcadores</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <button class="exportbtn" id="installBtn" style="display:none;" onclick="promptInstall()">Instalar app ⤓</button>
+      <button class="exportbtn" onclick="exportData()">Exportar dados ↓</button>
+    </div>
+  </div>
+
+  <div class="hero" id="heroCard">
+    <div class="orb-holder">
+      <svg class="orb-svg" viewBox="0 0 200 200" id="orbSvg">
+        <defs>
+          <radialGradient id="orbGrad" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+            <stop offset="35%" id="orbStop1" stop-color="#ff7a95" stop-opacity="0.9"/>
+            <stop offset="100%" id="orbStop2" stop-color="#b09bff" stop-opacity="0.55"/>
+          </radialGradient>
+        </defs>
+        <g class="orb-core">
+          <path id="orbBlob" fill="url(#orbGrad)" d="M100,30 C140,30 170,60 170,100 C170,140 140,170 100,170 C60,170 30,140 30,100 C30,60 60,30 100,30 Z"/>
+          <circle cx="100" cy="100" r="55" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1" stroke-dasharray="2 5"/>
+        </g>
+      </svg>
+    </div>
+    <div class="hero-info">
+      <div>
+        <div class="phase-eyebrow" id="phaseEyebrow">SEM DADOS SUFICIENTES</div>
+        <p class="phase-title" id="phaseTitle">Registe o seu primeiro ciclo</p>
+        <div class="phase-day" id="phaseDay">Adicione datas de início para o motor começar a aprender o seu padrão.</div>
+      </div>
+      <div class="predict-row">
+        <div class="predict-item">
+          <div class="label">Próxima menstruação</div>
+          <div class="val" id="nextPeriod">—</div>
+        </div>
+        <div class="predict-item">
+          <div class="label">Janela fértil estimada</div>
+          <div class="val" id="fertileWindow">—</div>
+        </div>
+      </div>
+      <div class="confidence-pill" id="confidencePill"><span class="dot" style="background:var(--ink-faint)"></span> aguardando dados</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <div class="card">
+        <h2>Registar ciclo</h2>
+        <div class="desc">A duração é calculada automaticamente pela diferença entre datas de início consecutivas.</div>
+        <form onsubmit="return addCycle(event)">
+          <div>
+            <label>Data de início da menstruação</label>
+            <input type="date" id="inStart" required>
+          </div>
+          <div>
+            <label>Duração do fluxo (dias, opcional)</label>
+            <input type="number" id="inFlow" min="1" max="15" placeholder="ex: 5">
+          </div>
+          <div class="full">
+            <label>Biomarcadores neste ciclo (opcional)</label>
+            <div class="biomarker-toggle">
+              <div class="chip" id="chipLh" onclick="toggleChip('chipLh')">Pico de LH</div>
+              <div class="chip" id="chipBbt" onclick="toggleChip('chipBbt')">Subida de TCB</div>
+            </div>
+          </div>
+          <div id="lhDateWrap" class="full" style="display:none;">
+            <label>Data do pico de LH</label>
+            <input type="date" id="inLh">
+          </div>
+          <div id="bbtDateWrap" class="full" style="display:none;">
+            <label>Data da subida sustentada de TCB</label>
+            <input type="date" id="inBbt">
+          </div>
+          <div class="full">
+            <label>Marcar como ciclo atípico (doença, medicação, stress agudo)</label>
+            <div class="biomarker-toggle">
+              <div class="chip" id="chipManualOutlier" onclick="toggleChip('chipManualOutlier')">Excluir da média</div>
+            </div>
+          </div>
+          <button class="addbtn" type="submit">Adicionar ciclo</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Histórico de ciclos</h2>
+        <div class="desc">Ciclos assinalados a âmbar foram filtrados como outliers pelo motor e não entram na média móvel.</div>
+        <div class="history" id="historyList"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Motor estatístico</h2>
+        <div class="desc">Cálculo em tempo real a partir dos últimos 3–6 ciclos válidos.</div>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="k">Intervalo médio móvel (M)</div>
+            <div class="v" id="statMean">—<span class="u"> dias</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="k">Desvio padrão (σ)</div>
+            <div class="v" id="statStd">—<span class="u"> dias</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="k">Ciclo mais curto</div>
+            <div class="v" id="statMin">—<span class="u"> dias</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="k">Ciclo mais longo</div>
+            <div class="v" id="statMax">—<span class="u"> dias</span></div>
+          </div>
+        </div>
+        <div class="formula">M = (1/n) Σ Cᵢ &nbsp;·&nbsp; σ = √[(1/n) Σ(Cᵢ − M)²] &nbsp;·&nbsp; amplitude = Cmax − Cmin</div>
+      </div>
+
+  
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let cycles = [];
+let pendingChips = {lh:false, bbt:false, manualOutlier:false};
+
+async function loadData(){
+  try{
+    const raw = localStorage.getItem('orbita:cycles');
+    cycles = raw ? JSON.parse(raw) : [];
+  }catch(e){ cycles = []; }
+  render();
+}
+
+async function saveData(){
+  try{ localStorage.setItem('orbita:cycles', JSON.stringify(cycles)); }
+  catch(e){ console.error('storage error', e); }
+}
+
+function toggleChip(id){
+  const el = document.getElementById(id);
+  el.classList.toggle('active');
+  if(id==='chipLh'){ pendingChips.lh = el.classList.contains('active'); document.getElementById('lhDateWrap').style.display = pendingChips.lh ? 'block':'none'; }
+  if(id==='chipBbt'){ pendingChips.bbt = el.classList.contains('active'); document.getElementById('bbtDateWrap').style.display = pendingChips.bbt ? 'block':'none'; }
+  if(id==='chipManualOutlier'){ pendingChips.manualOutlier = el.classList.contains('active'); }
+}
+
+function addCycle(e){
+  e.preventDefault();
+  const start = document.getElementById('inStart').value;
+  if(!start) return false;
+  const flow = document.getElementById('inFlow').value || null;
+  const lh = pendingChips.lh ? document.getElementById('inLh').value : null;
+  const bbt = pendingChips.bbt ? document.getElementById('inBbt').value : null;
+  cycles.push({
+    id: Date.now().toString(36),
+    start, flow,
+    lhPeak: lh || null,
+    bbtRise: bbt || null,
+    manualOutlier: pendingChips.manualOutlier
+  });
+  cycles.sort((a,b)=> new Date(a.start) - new Date(b.start));
+  // reset form
+  document.getElementById('inStart').value='';
+  document.getElementById('inFlow').value='';
+  document.getElementById('inLh').value='';
+  document.getElementById('inBbt').value='';
+  ['chipLh','chipBbt','chipManualOutlier'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('lhDateWrap').style.display='none';
+  document.getElementById('bbtDateWrap').style.display='none';
+  pendingChips = {lh:false,bbt:false,manualOutlier:false};
+  saveData();
+  render();
+  return false;
+}
+
+function deleteCycle(id){
+  cycles = cycles.filter(c=>c.id!==id);
+  saveData();
+  render();
+}
+
+function daysBetween(a,b){
+  return Math.round((new Date(b) - new Date(a)) / 86400000);
+}
+
+function fmtDate(d){
+  if(!d) return '—';
+  const dt = new Date(d+'T00:00:00');
+  return dt.toLocaleDateString('pt-PT', {day:'2-digit', month:'short'});
+}
+
+// Core computation: lengths, statistical outlier filtering, moving average, std dev, prediction
+function computeEngine(){
+  if(cycles.length < 2){
+    return { ready:false };
+  }
+  // pairwise cycle lengths from consecutive start dates
+  let lengths = [];
+  for(let i=1;i<cycles.length;i++){
+    const len = daysBetween(cycles[i-1].start, cycles[i].start);
+    lengths.push({ len, cycle: cycles[i], manualOutlier: cycles[i].manualOutlier });
+  }
+  // use last up to 6 (min 3 if available) for the moving window
+  const windowSize = Math.min(6, lengths.length);
+  const windowed = lengths.slice(-windowSize);
+
+  // statistical outlier filtering: iterative — exclude points beyond 1.5*std from mean, also honor manual flag
+  let working = windowed.map(w => ({...w, outlier:false}));
+  working.forEach(w => { if(w.manualOutlier) w.outlier = true; });
+
+  function statsOf(arr){
+    const vals = arr.map(a=>a.len);
+    const n = vals.length;
+    const mean = vals.reduce((s,v)=>s+v,0)/n;
+    const variance = vals.reduce((s,v)=>s+Math.pow(v-mean,2),0)/n;
+    const std = Math.sqrt(variance);
+    return {mean, std, n};
+  }
+
+  let active = working.filter(w=>!w.outlier);
+  if(active.length >= 3){
+    const {mean, std} = statsOf(active);
+    working.forEach(w=>{
+      if(!w.manualOutlier && std > 0 && Math.abs(w.len - mean) > 1.5*std){
+        w.outlier = true;
+      }
+    });
+    active = working.filter(w=>!w.outlier);
+  }
+  if(active.length < 2) active = working; // fallback: not enough data to filter safely
+
+  const finalLens = active.map(a=>a.len);
+  const n = finalLens.length;
+  const mean = finalLens.reduce((s,v)=>s+v,0)/n;
+  const variance = finalLens.reduce((s,v)=>s+Math.pow(v-mean,2),0)/n;
+  const std = Math.sqrt(variance);
+  const min = Math.min(...finalLens);
+  const max = Math.max(...finalLens);
+
+  // biomarker override on the CURRENT (latest) cycle if present
+  const latest = cycles[cycles.length-1];
+  let biomarkerAnchor = null; // {date, source}
+  if(latest.lhPeak){ biomarkerAnchor = {date: latest.lhPeak, source:'pico de LH'}; }
+  else if(latest.bbtRise){ biomarkerAnchor = {date: latest.bbtRise, source:'subida de TCB'}; }
+
+  // luteal phase length: derive from history if we have >=1 biomarker-confirmed past cycle, else default 14
+  let lutealLens = [];
+  for(let i=0;i<cycles.length-1;i++){
+    const c = cycles[i];
+    const anchor = c.lhPeak || c.bbtRise;
+    if(anchor){
+      const nextStart = cycles[i+1].start;
+      const ll = daysBetween(anchor, nextStart);
+      if(ll>0 && ll<20) lutealLens.push(ll);
+    }
+  }
+  const lutealAvg = lutealLens.length ? (lutealLens.reduce((s,v)=>s+v,0)/lutealLens.length) : 14;
+
+  const lastStart = new Date(latest.start+'T00:00:00');
+  let predictedDate, predictionSource, confidence;
+  if(biomarkerAnchor){
+    const anchorDate = new Date(biomarkerAnchor.date+'T00:00:00');
+    predictedDate = new Date(anchorDate.getTime() + Math.round(lutealAvg)*86400000);
+    predictionSource = 'biomarcador (' + biomarkerAnchor.source + ')';
+    confidence = 'alta';
+  } else {
+    predictedDate = new Date(lastStart.getTime() + Math.round(mean)*86400000);
+    predictionSource = 'média estatística';
+    confidence = std <= 2 ? 'alta' : (std <= 4 ? 'média' : 'baixa');
+  }
+
+  const lowDate = new Date(predictedDate.getTime() - Math.round(std)*86400000);
+  const highDate = new Date(predictedDate.getTime() + Math.round(std)*86400000);
+
+  // fertile window estimate: ovulation ~ lutealAvg days before predicted next period
+  const ovulationDate = new Date(predictedDate.getTime() - Math.round(lutealAvg)*86400000);
+  const fertileStart = new Date(ovulationDate.getTime() - 5*86400000);
+  const fertileEnd = new Date(ovulationDate.getTime() + 1*86400000);
+
+  // current phase (rough, for the orb) based on days since last start
+  const today = new Date();
+  const daysSinceStart = daysBetween(latest.start, today.toISOString().slice(0,10));
+  const flow = latest.flow ? parseInt(latest.flow) : 5;
+  let phase, phaseLabel;
+  if(daysSinceStart < 0){ phase='pre'; phaseLabel='Aguardando início registado'; }
+  else if(daysSinceStart <= flow){ phase='menstrual'; phaseLabel='Fase menstrual'; }
+  else if(daysSinceStart <= Math.round(mean - lutealAvg)){ phase='follicular'; phaseLabel='Fase folicular'; }
+  else if(daysSinceStart <= Math.round(mean - lutealAvg) + 2){ phase='ovulatory'; phaseLabel='Janela ovulatória'; }
+  else { phase='luteal'; phaseLabel='Fase lútea'; }
+
+  return {
+    ready:true, mean, std, min, max, n,
+    predictedDate, predictionSource, confidence, lowDate, highDate,
+    fertileStart, fertileEnd, phase, phaseLabel, daysSinceStart,
+    filteredCount: working.filter(w=>w.outlier).length,
+    lengthsById: working
+  };
+}
+
+const PHASE_COLORS = {
+  menstrual: {c1:'#ff7a95', c2:'#b09bff', label:'var(--rose)'},
+  follicular:{c1:'#5fd8c4', c2:'#ffbd6b', label:'var(--teal)'},
+  ovulatory: {c1:'#ffbd6b', c2:'#ff7a95', label:'var(--amber)'},
+  luteal:    {c1:'#b09bff', c2:'#5fd8c4', label:'var(--violet)'},
+  pre:       {c1:'#7c6d7c', c2:'#7c6d7c', label:'var(--ink-faint)'}
+};
+
+function render(){
+  renderHistory();
+  const eng = computeEngine();
+  const heroCard = document.getElementById('heroCard');
+
+  if(!eng.ready){
+    document.getElementById('phaseEyebrow').textContent = cycles.length===0 ? 'SEM DADOS' : 'A CALIBRAR';
+    document.getElementById('phaseTitle').textContent = cycles.length===0 ? 'Registe o seu primeiro ciclo' : 'Adicione mais um ciclo';
+    document.getElementById('phaseDay').textContent = 'São necessários pelo menos 2 datas de início para calcular a duração de um ciclo.';
+    document.getElementById('nextPeriod').innerHTML = '—';
+    document.getElementById('fertileWindow').innerHTML = '—';
+    document.getElementById('confidencePill').innerHTML = '<span class="dot" style="background:var(--ink-faint)"></span> aguardando dados';
+    document.getElementById('statMean').innerHTML = '—<span class="u"> dias</span>';
+    document.getElementById('statStd').innerHTML = '—<span class="u"> dias</span>';
+    document.getElementById('statMin').innerHTML = '—<span class="u"> dias</span>';
+    document.getElementById('statMax').innerHTML = '—<span class="u"> dias</span>';
+    return;
+  }
+
+  const pc = PHASE_COLORS[eng.phase];
+  document.getElementById('orbStop1').setAttribute('stop-color', pc.c1);
+  document.getElementById('orbStop2').setAttribute('stop-color', pc.c2);
+  heroCard.style.setProperty('--phase-glow', pc.c1+'55');
+  document.getElementById('phaseEyebrow').style.color = pc.c1;
+  document.getElementById('phaseEyebrow').textContent = eng.phaseLabel.toUpperCase();
+  document.getElementById('phaseTitle').textContent = eng.daysSinceStart>=0 ? ('Dia ' + eng.daysSinceStart + ' do ciclo') : 'Ciclo por iniciar';
+  document.getElementById('phaseDay').textContent = 'Previsão baseada em ' + eng.n + ' ciclo(s) válido(s), com ' + eng.filteredCount + ' outlier(s) filtrado(s).';
+
+  document.getElementById('nextPeriod').innerHTML = fmtDate(eng.predictedDate) + ' <small>(' + eng.predictionSource + ')</small>';
+  document.getElementById('fertileWindow').innerHTML = fmtDate(eng.fertileStart) + ' – ' + fmtDate(eng.fertileEnd);
+
+  const confColor = eng.confidence==='alta' ? 'var(--teal)' : (eng.confidence==='média' ? 'var(--amber)' : 'var(--danger)');
+  document.getElementById('confidencePill').innerHTML = '<span class="dot" style="background:'+confColor+'"></span> confiança '+eng.confidence+' · margem ±'+Math.round(eng.std)+'d ('+fmtDate(eng.lowDate)+' – '+fmtDate(eng.highDate)+')';
+
+  document.getElementById('statMean').innerHTML = eng.mean.toFixed(1) + '<span class="u"> dias</span>';
+  document.getElementById('statStd').innerHTML = eng.std.toFixed(2) + '<span class="u"> dias</span>';
+  document.getElementById('statMin').innerHTML = eng.min + '<span class="u"> dias</span>';
+  document.getElementById('statMax').innerHTML = eng.max + '<span class="u"> dias</span>';
+}
+
+function renderHistory(){
+  const el = document.getElementById('historyList');
+  if(cycles.length===0){
+    el.innerHTML = '<div class="empty">Ainda sem ciclos registados.</div>';
+    return;
+  }
+  const eng = cycles.length>=2 ? computeEngine() : null;
+  let html = '';
+  for(let i=cycles.length-1;i>=0;i--){
+    const c = cycles[i];
+    let lenBadge = '';
+    let isOutlier = false;
+    if(i>0){
+      const len = daysBetween(cycles[i-1].start, c.start);
+      lenBadge = '<span class="len-badge">'+len+'d</span>';
+      if(eng && eng.lengthsById){
+        const match = eng.lengthsById.find(w=>w.cycle.id===c.id);
+        if(match && match.outlier) isOutlier = true;
+      }
+    }
+    const tags = [];
+    if(c.flow) tags.push(c.flow+'d de fluxo');
+    if(c.lhPeak) tags.push('LH '+fmtDate(c.lhPeak));
+    if(c.bbtRise) tags.push('TCB '+fmtDate(c.bbtRise));
+    html += '<div class="hrow'+(isOutlier?' outlier':'')+'">'+
+      '<div class="dleft"><div class="dt">'+fmtDate(c.start)+'</div><div class="tag">'+(tags.join(' · ')||'sem notas')+'</div></div>'+
+      '<div class="dright">'+lenBadge+(isOutlier?'<span class="outlier-flag">outlier</span>':'')+
+      '<button class="delbtn" onclick="deleteCycle(\''+c.id+'\')" title="remover">✕</button></div>'+
+    '</div>';
+  }
+  el.innerHTML = html;
+}
+
+function exportData(){
+  const eng = computeEngine();
+  const payload = {
+    formato: 'orbita-json-v1 (não é um recurso FHIR validado)',
+    geradoEm: new Date().toISOString(),
+    ciclos: cycles,
+    resumoEstatistico: eng.ready ? {
+      mediaMovel_dias: Number(eng.mean.toFixed(2)),
+      desvioPadrao_dias: Number(eng.std.toFixed(2)),
+      cicloMin_dias: eng.min,
+      cicloMax_dias: eng.max,
+      proximaMenstruacaoEstimada: eng.predictedDate.toISOString().slice(0,10),
+      origemPrevisao: eng.predictionSource,
+      confianca: eng.confidence
+    } : null
+  };
+  const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'orbita-dados-ciclo.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+loadData();
+
+// PWA: service worker registration
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW falhou:', err));
+  });
+}
+
+// PWA: custom "Instalar app" button (Android/Chrome/Edge)
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const btn = document.getElementById('installBtn');
+  btn.style.display = 'inline-block';
+});
+function promptInstall(){
+  const btn = document.getElementById('installBtn');
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.finally(() => {
+    deferredPrompt = null;
+    btn.style.display = 'none';
+  });
+}
+window.addEventListener('appinstalled', () => {
+  document.getElementById('installBtn').style.display = 'none';
+});
+</script>
+</body>
+</html>
